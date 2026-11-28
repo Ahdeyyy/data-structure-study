@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { topics, sections } from '#lib/content/index.ts';
 	import SlideView from '#lib/deck/SlideView.svelte';
+	import Quiz from '#lib/quiz/Quiz.svelte';
 	import { fmt } from '#lib/format.ts';
 
 	type Loc = { t: number; s: number } | null;
@@ -18,7 +19,10 @@
 		return { t, s };
 	}
 
+	const isQuiz = (hash: string) => /^#\/?quiz\/?$/.test(hash);
+
 	let loc = $state<Loc>(parse(location.hash));
+	let quiz = $state(isQuiz(location.hash));
 	let sidebar = $state(
 		typeof matchMedia !== 'undefined' ? matchMedia('(min-width: 1100px)').matches : true
 	);
@@ -29,7 +33,7 @@
 
 	// the router may settle the URL after the component is created
 	onMount(() => {
-		const t = setTimeout(() => (loc = parse(location.hash)), 0);
+		const t = setTimeout(sync, 0);
 		return () => clearTimeout(t);
 	});
 
@@ -43,15 +47,32 @@
 		return n + loc.s + 1;
 	});
 
+	function sync() {
+		loc = parse(location.hash);
+		quiz = isQuiz(location.hash);
+	}
+
 	function go(t: number, s: number) {
 		const hash = `#/${topics[t].id}/${s + 1}`;
 		if (location.hash !== hash) history.pushState(null, '', hash);
 		loc = { t, s };
+		quiz = false;
 		if (!matchMedia('(min-width: 1100px)').matches) sidebar = false;
 	}
 	function home() {
 		history.pushState(null, '', location.pathname);
 		loc = null;
+		quiz = false;
+	}
+	function openQuiz() {
+		if (!isQuiz(location.hash)) history.pushState(null, '', '#/quiz');
+		loc = null;
+		quiz = true;
+		if (!matchMedia('(min-width: 1100px)').matches) sidebar = false;
+	}
+	function openTopic(id: string) {
+		const t = topics.findIndex((x) => x.id === id);
+		if (t >= 0) go(t, 0);
 	}
 
 	const nextLoc = $derived.by<Loc>(() => {
@@ -94,6 +115,13 @@
 			help = false;
 			return;
 		}
+		if (quiz) {
+			// the quiz handles its own answer / next keys
+			if (e.key === '?') help = !help;
+			else if (e.key === 'm' || e.key === 'M') sidebar = !sidebar;
+			else if (e.key === 't' || e.key === 'T') toggleTheme();
+			return;
+		}
 		if (e.shiftKey && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) return; // stepper
 		if (e.key === 'ArrowRight' || e.key === 'PageDown') {
 			e.preventDefault();
@@ -122,14 +150,16 @@
 	);
 </script>
 
-<svelte:window
-	{onkeydown}
-	onpopstate={() => (loc = parse(location.hash))}
-	onhashchange={() => (loc = parse(location.hash))}
-/>
+<svelte:window {onkeydown} onpopstate={sync} onhashchange={sync} />
 
 <svelte:head>
-	<title>{topic ? `${topic.title} · DS Visual` : 'DS Visual — data structures, animated'}</title>
+	<title
+		>{quiz
+			? 'Practice quiz · DS Visual'
+			: topic
+				? `${topic.title} · DS Visual`
+				: 'DS Visual — data structures, animated'}</title
+	>
 </svelte:head>
 
 <div class={['app', { open: sidebar }]}>
@@ -145,6 +175,14 @@
 				</svg>
 			</span>
 			<span>DS Visual</span>
+		</button>
+		<button class={['topic', 'practice', { on: quiz }]} onclick={openQuiz}>
+			<span class="num" aria-hidden="true">
+				<svg viewBox="0 0 24 24">
+					<path d="M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9" />
+				</svg>
+			</span>
+			<span class="tt">Practice quiz</span>
 		</button>
 		<nav>
 			{#each sectionTopics as sec (sec.name)}
@@ -187,7 +225,9 @@
 				<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" /></svg>
 			</button>
 			<div class="crumbs">
-				{#if topic}
+				{#if quiz}
+					<span class="cur">Practice quiz</span>
+				{:else if topic}
 					<span class="sect">{topic.section}</span>
 					<span class="sep">/</span>
 					<span class="cur">{topic.title}</span>
@@ -224,7 +264,11 @@
 			</div>
 		</header>
 
-		{#if topic && slide && loc}
+		{#if quiz}
+			<main class="landing">
+				<Quiz onopen={openTopic} />
+			</main>
+		{:else if topic && slide && loc}
 			<main class="deck">
 				<div class="slidehead">
 					<div>
@@ -277,6 +321,7 @@
 						<button class="primary" onclick={() => go(0, 0)}>
 							Start from Nodes <kbd>Enter</kbd>
 						</button>
+						<button class="secondary" onclick={openQuiz}>Practice quiz</button>
 						<span class="hint">
 							Use <kbd>←</kbd> <kbd>→</kbd> for slides, <kbd>Space</kbd> to play an animation,
 							<kbd>?</kbd> for all shortcuts.
@@ -725,6 +770,36 @@
 		background: rgb(0 0 0 / 0.15);
 		border-color: transparent;
 		color: inherit;
+	}
+	.secondary {
+		font: inherit;
+		font-weight: 700;
+		font-size: 14.5px;
+		background: var(--surface-2);
+		color: var(--ink-1);
+		border: 1px solid var(--line-strong);
+		border-radius: 11px;
+		padding: 10px 16px;
+		cursor: pointer;
+		transition: transform 140ms var(--ease-out);
+	}
+	.secondary:active {
+		transform: scale(0.97);
+	}
+	.practice {
+		margin: 2px 10px 0;
+		width: calc(100% - 20px);
+	}
+	.practice .num {
+		display: grid;
+		place-items: center;
+	}
+	.practice .num svg {
+		width: 16px;
+		height: 16px;
+	}
+	.practice.on .num {
+		color: var(--accent);
 	}
 	.hint {
 		font-size: 13px;

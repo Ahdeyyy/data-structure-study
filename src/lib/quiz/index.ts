@@ -1,13 +1,25 @@
-import type { Bank, Question } from './types.ts';
+import type { Bank, Question, QuizTopic } from './types.ts';
 import { linear } from './bank/linear.ts';
 import { trees } from './bank/trees.ts';
 import { balanced } from './bank/balanced.ts';
 import { heaps } from './bank/heaps.ts';
 import { multiway } from './bank/multiway.ts';
+import { pastPapers } from './bank/pastpapers.ts';
+import { caTests } from './bank/catests.ts';
 
-export type { Question } from './types.ts';
+export type { Question, QuizTopic } from './types.ts';
 
-const banks: Bank[] = [linear, trees, balanced, heaps, multiway];
+const banks: Bank[] = [linear, trees, balanced, heaps, multiway, pastPapers, caTests];
+
+/** exam material from past papers that has no slides of its own */
+export const EXTRA_SECTION = 'Other exam topics';
+export const extraTopics: QuizTopic[] = [
+	{ id: 'arrays', title: 'Arrays & pointers', section: EXTRA_SECTION },
+	{ id: 'strings', title: 'Strings', section: EXTRA_SECTION },
+	{ id: 'number-systems', title: 'Number systems', section: EXTRA_SECTION },
+	{ id: 'floating-point', title: 'IEEE 754 floating point', section: EXTRA_SECTION },
+	{ id: 'encoding', title: 'Character encoding', section: EXTRA_SECTION }
+];
 
 /** FNV-1a: short, stable id so per-question history survives reordering the bank */
 function hash(s: string): string {
@@ -107,9 +119,14 @@ export interface Item {
 }
 
 /** questions eligible for a session in the given mode */
-export function pool(topicIds: readonly string[], mode: Mode, history: History): Question[] {
+export function pool(
+	topicIds: readonly string[],
+	mode: Mode,
+	history: History,
+	pastOnly = false
+): Question[] {
 	const set = new Set(topicIds);
-	const qs = questions.filter((q) => set.has(q.topic));
+	const qs = questions.filter((q) => set.has(q.topic) && (!pastOnly || q.src));
 	return mode === 'mistakes' ? qs.filter((q) => history[q.id]?.lastWrong) : qs;
 }
 
@@ -119,15 +136,17 @@ export function pool(topicIds: readonly string[], mode: Mode, history: History):
  *   sessions work through the whole bank before repeating
  * - random: uniform random subset
  * - mistakes: only questions whose last attempt was wrong
+ * With `pastOnly`, only past-paper questions are eligible.
  */
 export function buildSession(
 	topicIds: readonly string[],
 	count: number,
 	mode: Mode,
 	history: History,
-	rand: () => number = Math.random
+	rand: () => number = Math.random,
+	pastOnly = false
 ): Item[] {
-	let qs = shuffle(pool(topicIds, mode, history), rand);
+	let qs = shuffle(pool(topicIds, mode, history, pastOnly), rand);
 	if (mode === 'fresh') {
 		// stable sort keeps the random order within each "times seen" bucket
 		qs = qs

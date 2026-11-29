@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { topics } from '#lib/content/index.ts';
-import { buildSession, questions, record, toItem } from './index.ts';
+import { buildSession, extraTopics, questions, record, toItem } from './index.ts';
 
 describe('question bank', () => {
 	const topicIds = new Set(topics.map((t) => t.id));
+	const quizTopicIds = new Set([...topicIds, ...extraTopics.map((t) => t.id)]);
 
-	it('only references topics that exist in the course', () => {
-		const unknown = questions.filter((q) => !topicIds.has(q.topic)).map((q) => q.topic);
+	it('only references topics that exist in the course or the extra exam topics', () => {
+		const unknown = questions.filter((q) => !quizTopicIds.has(q.topic)).map((q) => q.topic);
 		expect(unknown).toEqual([]);
+	});
+
+	it('keeps extra exam topics distinct from course topics', () => {
+		expect(extraTopics.filter((t) => topicIds.has(t.id))).toEqual([]);
 	});
 
 	it('covers every topic', () => {
@@ -53,6 +58,13 @@ describe('sessions', () => {
 		for (const id of ids.slice(0, ids.length - 3)) h = record(h, id, true);
 		const s = buildSession(['stack'], 3, 'fresh', h);
 		expect(s.map((i) => i.question.id).sort()).toEqual(ids.slice(-3).sort());
+	});
+
+	it('only serves past-paper questions when asked to', () => {
+		const ids = [...all, ...extraTopics.map((t) => t.id)];
+		const s = buildSession(ids, 500, 'random', {}, Math.random, true);
+		expect(s.length).toBe(questions.filter((q) => q.src).length);
+		expect(s.every((i) => i.question.src)).toBe(true);
 	});
 
 	it('only serves last-answered-wrong questions in mistakes mode', () => {

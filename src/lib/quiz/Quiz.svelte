@@ -5,6 +5,8 @@
 		buildSession,
 		clearHistory,
 		countByTopic,
+		extraTopics,
+		EXTRA_SECTION,
 		loadHistory,
 		pool,
 		questions,
@@ -20,9 +22,13 @@
 	let { onopen }: { onopen?: (topicId: string) => void } = $props();
 
 	const counts = countByTopic();
-	const topicById = new Map(topics.map((t) => [t.id, t]));
-	const quizTopics = topics.filter((t) => counts[t.id]);
-	const groups = sections
+	const allTopics = [...topics, ...extraTopics];
+	const topicById = new Map(allTopics.map((t) => [t.id, t]));
+	/** only course topics have slides to open */
+	const slideIds = new Set(topics.map((t) => t.id));
+	const quizTopics = allTopics.filter((t) => counts[t.id]);
+	const pastTotal = questions.filter((q) => q.src).length;
+	const groups = [...sections, EXTRA_SECTION]
 		.map((name) => ({ name, items: quizTopics.filter((t) => t.section === name) }))
 		.filter((g) => g.items.length);
 
@@ -36,7 +42,7 @@
 
 	/* ---------- preferences ---------- */
 	const PREFS = 'dsa-quiz-prefs';
-	type Prefs = { topics: string[]; size: number; mode: Mode };
+	type Prefs = { topics: string[]; size: number; mode: Mode; pastOnly?: boolean };
 	function loadPrefs(): Prefs | null {
 		try {
 			const raw = localStorage.getItem(PREFS);
@@ -52,10 +58,11 @@
 	);
 	let size = $state(saved?.size && SIZES.includes(saved.size) ? saved.size : 20);
 	let mode = $state<Mode>(saved?.mode ?? 'fresh');
+	let pastOnly = $state(saved?.pastOnly ?? false);
 
 	$effect(() => {
 		try {
-			localStorage.setItem(PREFS, JSON.stringify({ topics: selected, size, mode }));
+			localStorage.setItem(PREFS, JSON.stringify({ topics: selected, size, mode, pastOnly }));
 		} catch {
 			/* storage unavailable */
 		}
@@ -63,7 +70,7 @@
 
 	let history = $state<History>(loadHistory());
 
-	const available = $derived(pool(selected, mode, history).length);
+	const available = $derived(pool(selected, mode, history, pastOnly).length);
 	const seenCount = $derived(questions.filter((q) => history[q.id]).length);
 	const mistakeCount = $derived(questions.filter((q) => history[q.id]?.lastWrong).length);
 
@@ -96,7 +103,7 @@
 		phase = 'run';
 	}
 	function startNew() {
-		start(buildSession(selected, size, mode, history));
+		start(buildSession(selected, size, mode, history, Math.random, pastOnly));
 	}
 	function retryMissed() {
 		start(shuffle(missed.map((a) => toItem(a.item.question))));
@@ -173,8 +180,9 @@
 			<span class="kicker">Practice</span>
 			<h1>Multiple-choice quiz</h1>
 			<p>
-				{questions.length} questions across {quizTopics.length} topics. Each session draws a fresh random
-				subset and shuffles the answer options every time.
+				{questions.length} questions across {quizTopics.length} topics, including {pastTotal} from past
+				CSC224 exams and tests. Each session draws a fresh random subset and shuffles the answer options
+				every time.
 			</p>
 		</header>
 
@@ -252,6 +260,32 @@
 				</div>
 				<p class="hint">{MODES.find((m) => m.id === mode)?.hint}.</p>
 			</section>
+			<section class="panel">
+				<h2>Source</h2>
+				<div class="seg" role="radiogroup" aria-label="Question source">
+					<button
+						role="radio"
+						aria-checked={!pastOnly}
+						class={{ on: !pastOnly }}
+						onclick={() => (pastOnly = false)}
+					>
+						All questions
+					</button>
+					<button
+						role="radio"
+						aria-checked={pastOnly}
+						class={{ on: pastOnly }}
+						onclick={() => (pastOnly = true)}
+					>
+						Past papers<span class="badge">{pastTotal}</span>
+					</button>
+				</div>
+				<p class="hint">
+					{pastOnly
+						? 'Only questions from past CSC224 exams and CA tests'
+						: 'Course questions and past-paper questions'}.
+				</p>
+			</section>
 		</div>
 
 		<div class="startbar">
@@ -278,6 +312,9 @@
 		<div class="runhead">
 			<span class="pos">Question <b>{idx + 1}</b> / {items.length}</span>
 			<span class="tag">{topic?.title}</span>
+			{#if item.question.src}<span class="tag src" title="Past CSC224 exam">
+					{item.question.src}
+				</span>{/if}
 			<span class="sc">{score} correct</span>
 			<button class="link" onclick={finishEarly}>End session</button>
 		</div>
@@ -318,7 +355,7 @@
 						{/if}
 					</div>
 					<div class="nextrow">
-						{#if topic && onopen}
+						{#if topic && onopen && slideIds.has(topic.id)}
 							<button class="link" onclick={() => onopen(topic.id)}>Review “{topic.title}”</button>
 						{/if}
 						<button class="primary" bind:this={nextBtn} onclick={next}>
@@ -392,7 +429,8 @@
 							<div class="ma wrong">✕ {@html fmt(m.item.options[m.picked])}</div>
 							<div class="ma right">✓ {@html fmt(m.item.question.a)}</div>
 							{#if m.item.question.e}<div class="me">{@html fmt(m.item.question.e)}</div>{/if}
-							{#if onopen}
+							{#if m.item.question.src}<div class="me">Past paper: {m.item.question.src}</div>{/if}
+							{#if onopen && slideIds.has(m.item.question.topic)}
 								<button class="link" onclick={() => onopen(m.item.question.topic)}>
 									Open {topicById.get(m.item.question.topic)?.title} slides →
 								</button>
@@ -669,6 +707,11 @@
 		border-radius: 999px;
 		background: var(--tone-active-bg);
 		color: var(--accent);
+	}
+	.tag.src {
+		background: transparent;
+		border: 1px solid currentColor;
+		font-variant-numeric: tabular-nums;
 	}
 	.sc {
 		margin-left: auto;

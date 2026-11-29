@@ -13,6 +13,15 @@ export interface Q {
 	w: string[];
 	/** explanation shown after answering */
 	e?: string;
+	/** past-paper source, e.g. "2018 Q34" (CSC224 exam year + question number) */
+	src?: string;
+}
+
+/** a quiz-only topic for exam material that has no slides */
+export interface QuizTopic {
+	id: string;
+	title: string;
+	section: string;
 }
 
 export type Bank = Record<string, Q[]>;

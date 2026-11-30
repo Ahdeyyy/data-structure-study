@@ -1,4 +1,4 @@
-import type { Bank, Question, QuizTopic } from './types.ts';
+import type { Bank, Question } from './types.ts';
 import { linear } from './bank/linear.ts';
 import { trees } from './bank/trees.ts';
 import { balanced } from './bank/balanced.ts';
@@ -7,19 +7,9 @@ import { multiway } from './bank/multiway.ts';
 import { pastPapers } from './bank/pastpapers.ts';
 import { caTests } from './bank/catests.ts';
 
-export type { Question, QuizTopic } from './types.ts';
+export type { Question } from './types.ts';
 
 const banks: Bank[] = [linear, trees, balanced, heaps, multiway, pastPapers, caTests];
-
-/** exam material from past papers that has no slides of its own */
-export const EXTRA_SECTION = 'Other exam topics';
-export const extraTopics: QuizTopic[] = [
-	{ id: 'arrays', title: 'Arrays & pointers', section: EXTRA_SECTION },
-	{ id: 'strings', title: 'Strings', section: EXTRA_SECTION },
-	{ id: 'number-systems', title: 'Number systems', section: EXTRA_SECTION },
-	{ id: 'floating-point', title: 'IEEE 754 floating point', section: EXTRA_SECTION },
-	{ id: 'encoding', title: 'Character encoding', section: EXTRA_SECTION }
-];
 
 /** FNV-1a: short, stable id so per-question history survives reordering the bank */
 function hash(s: string): string {

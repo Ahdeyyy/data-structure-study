@@ -17,13 +17,6 @@ export interface Q {
 	src?: string;
 }
 
-/** a quiz-only topic for exam material that has no slides */
-export interface QuizTopic {
-	id: string;
-	title: string;
-	section: string;
-}
-
 export type Bank = Record<string, Q[]>;
 
 export interface Question extends Q {

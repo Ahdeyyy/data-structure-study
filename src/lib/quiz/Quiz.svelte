@@ -5,8 +5,6 @@
 		buildSession,
 		clearHistory,
 		countByTopic,
-		extraTopics,
-		EXTRA_SECTION,
 		loadHistory,
 		pool,
 		questions,
@@ -22,13 +20,10 @@
 	let { onopen }: { onopen?: (topicId: string) => void } = $props();
 
 	const counts = countByTopic();
-	const allTopics = [...topics, ...extraTopics];
-	const topicById = new Map(allTopics.map((t) => [t.id, t]));
-	/** only course topics have slides to open */
-	const slideIds = new Set(topics.map((t) => t.id));
-	const quizTopics = allTopics.filter((t) => counts[t.id]);
+	const topicById = new Map(topics.map((t) => [t.id, t]));
+	const quizTopics = topics.filter((t) => counts[t.id]);
 	const pastTotal = questions.filter((q) => q.src).length;
-	const groups = [...sections, EXTRA_SECTION]
+	const groups = sections
 		.map((name) => ({ name, items: quizTopics.filter((t) => t.section === name) }))
 		.filter((g) => g.items.length);
 
@@ -355,7 +350,7 @@
 						{/if}
 					</div>
 					<div class="nextrow">
-						{#if topic && onopen && slideIds.has(topic.id)}
+						{#if topic && onopen}
 							<button class="link" onclick={() => onopen(topic.id)}>Review “{topic.title}”</button>
 						{/if}
 						<button class="primary" bind:this={nextBtn} onclick={next}>
@@ -430,7 +425,7 @@
 							<div class="ma right">✓ {@html fmt(m.item.question.a)}</div>
 							{#if m.item.question.e}<div class="me">{@html fmt(m.item.question.e)}</div>{/if}
 							{#if m.item.question.src}<div class="me">Past paper: {m.item.question.src}</div>{/if}
-							{#if onopen && slideIds.has(m.item.question.topic)}
+							{#if onopen}
 								<button class="link" onclick={() => onopen(m.item.question.topic)}>
 									Open {topicById.get(m.item.question.topic)?.title} slides →
 								</button>
